@@ -482,6 +482,30 @@ def test_categorical_order_survives_roundtrip():
 
 
 @pytest.mark.pandas
+@pytest.mark.parametrize("values", [[], [None, None]])
+def test_categorical_without_categories_survives_roundtrip(values):
+    # GH-45192
+    df = pd.DataFrame({"cat": pd.Categorical(values, ordered=True),
+                       "plain": pd.Series(values, dtype=object)})
+    buf = pa.BufferOutputStream()
+    pq.write_table(pa.Table.from_pandas(df), buf, row_group_size=1)
+    table = pq.read_table(buf.getvalue())
+
+    tm.assert_frame_equal(table.to_pandas(), df)
+    assert not isinstance(table.to_pandas(ignore_metadata=True)["cat"].dtype,
+                          pd.CategoricalDtype)
+
+
+@pytest.mark.pandas
+def test_empty_categorical_metadata_does_not_replace_values():
+    # GH-45192: the metadata can outlive the original column.
+    df = pd.DataFrame({"cat": pd.Categorical([])})
+    table = pa.Table.from_pandas(df)
+    updated = pa.table({"cat": [1, 2]}, metadata=table.schema.metadata)
+    assert updated.to_pandas()["cat"].tolist() == [1, 2]
+
+
+@pytest.mark.pandas
 def test_pandas_categorical_na_type_row_groups():
     # ARROW-5085
     df = pd.DataFrame({"col": [None] * 100, "int": [1.0] * 100})

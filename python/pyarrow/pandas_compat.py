@@ -1248,7 +1248,7 @@ def _add_any_metadata(table, pandas_metadata):
     n_index_levels = len(index_columns)
     n_columns = len(pandas_metadata['columns']) - n_index_levels
 
-    # Add time zones
+    # Restore types using pandas metadata.
     for i, col_meta in enumerate(pandas_metadata['columns']):
 
         raw_name = col_meta.get('field_name')
@@ -1263,7 +1263,19 @@ def _add_any_metadata(table, pandas_metadata):
 
         idx = schema.get_field_index(raw_name)
         if idx != -1:
-            if col_meta['pandas_type'] == 'datetimetz':
+            if col_meta['pandas_type'] == 'categorical':
+                # Parquet may only retain the dictionary's value type. With
+                # zero categories we can reconstruct the entire dictionary.
+                metadata = col_meta.get('metadata')
+                col = table[idx]
+                if (metadata and metadata.get('num_categories') == 0
+                        and not pa.types.is_dictionary(col.type)
+                        and col.null_count == len(col)):
+                    ordered = metadata.get('ordered', False)
+                    dtype = pa.dictionary(pa.int8(), col.type, ordered=ordered)
+                    modified_columns[idx] = pa.nulls(len(col), type=dtype)
+                    modified_fields[idx] = schema[idx].with_type(dtype)
+            elif col_meta['pandas_type'] == 'datetimetz':
                 col = table[idx]
                 if not isinstance(col.type, pa.lib.TimestampType):
                     continue
