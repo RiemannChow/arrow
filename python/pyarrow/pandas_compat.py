@@ -898,12 +898,15 @@ def _get_extension_dtypes(table, columns_metadata, types_mapper, options, catego
             else:
                 ext_columns[field.name] = pandas_dtype
 
-    # infer the extension columns from the pandas metadata
+    # Projected tables can retain pandas metadata for columns not read.
+    column_names = set(table.column_names)
     for col_meta in columns_metadata:
         try:
             name = col_meta['field_name']
         except KeyError:
             name = col_meta['name']
+        if name not in column_names:
+            continue
         dtype = col_meta['numpy_type']
 
         if name not in ext_columns and dtype not in _pandas_supported_numpy_types:

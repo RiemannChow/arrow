@@ -451,6 +451,21 @@ def test_backwards_compatible_column_metadata_handling(datadir):
 
 
 @pytest.mark.pandas
+def test_projected_columns_ignore_unselected_extension_dtype():
+    # GH-46328
+    df = pd.DataFrame({
+        "nested": pd.Series([[1, 2]], dtype=pd.ArrowDtype(pa.list_(pa.int64()))),
+        "value": pd.Series([1], dtype=pd.ArrowDtype(pa.int64())),
+    })
+    buf = pa.BufferOutputStream()
+    pq.write_table(pa.Table.from_pandas(df, preserve_index=False), buf)
+    table = pq.read_table(buf.getvalue(), columns=["value"])
+
+    result = table.to_pandas(types_mapper=pd.ArrowDtype)
+    tm.assert_frame_equal(result, df[["value"]])
+
+
+@pytest.mark.pandas
 def test_categorical_index_survives_roundtrip():
     # ARROW-3652, addressed by ARROW-3246
     df = pd.DataFrame([['a', 'b'], ['c', 'd']], columns=['c1', 'c2'])
